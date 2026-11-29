@@ -13,6 +13,7 @@ The project also explores the feasibility of forecasting travel expenses beyond 
 ### Airfare
 
 **Sources:** https://zenodo.org/records/23850432
+
 The airfare dataset contains historical monthly flight prices across international routes. Preprocessing involved handling missing values, standardizing city names and dates, cleaning price records, and constructing historical price sequences for time-series prediction. The cleaned dataset contains 210,528 monthly airfare records, with prices expressed in EUR.
 
 ### Accommodation
