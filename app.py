@@ -1,6 +1,7 @@
 
 import streamlit as st
 import pandas as pd
+import plotly.graph_objects as go
 from datetime import date, timedelta
 
 # Page configuration
@@ -14,12 +15,19 @@ from prediction import (
     predict_airfare,
     get_eligible_routes,
     predict_daily_expenses,
-    get_destination_countries
+    get_destination_countries,
+    get_accommodation_cities,
+    get_accommodation_types,
+    predict_travel_budget,
+    normalize_city,
+    AMENITY_FEATURES,
+    DINING_PROFILES,
+    TRANSPORT_PROFILES,
+    ACTIVITY_PROFILES
 )
 
-# ==========================================
-# 1. LOAD AVAILABLE ROUTES
-# ==========================================
+
+# 1. Load available routes
 
 @st.cache_data
 def load_supported_routes():
@@ -30,9 +38,14 @@ def load_supported_routes():
         "destination_city"
     ].unique()
 
+    accommodation_cities = set(
+        get_accommodation_cities()
+    )
+
     supported_destinations = [
         city for city in destinations
         if get_destination_countries(city)
+        and normalize_city(city) in accommodation_cities
     ]
 
     flights = flights[
@@ -50,9 +63,8 @@ departure_cities = sorted(
     flights["origin_city"].unique().tolist()
 )
 
-# ==========================================
-# 2. WEBSITE STYLING
-# ==========================================
+
+# 2. Website styling
 
 st.markdown("""
 <style>
@@ -98,9 +110,8 @@ st.markdown("""
 </style>
 """, unsafe_allow_html=True)
 
-# ==========================================
-# 3. WEBSITE HEADER
-# ==========================================
+
+# 3. Website header
 
 st.markdown("""
 <div class="hero">
@@ -119,9 +130,8 @@ st.write(
     "estimate your future travel budget."
 )
 
-# ==========================================
-# 4. DESTINATION SELECTION
-# ==========================================
+
+# 4. Destination selection
 
 st.subheader("📍 Destination")
 
@@ -192,15 +202,27 @@ if destination is not None:
 
         st.caption(
             "Country selection determines local "
-            "expense prices. Airfare country "
-            "matching has not yet been verified."
+            "expense prices. Airfare and accommodation "
+            "country matching has not yet been verified."
         )
 
 st.divider()
 
-# ==========================================
-# 5. USER INPUT FORM
-# ==========================================
+
+# 5. Load available accommodation types
+
+accommodation_types = ["No preference"]
+
+if destination is not None:
+
+    accommodation_types += [
+        room_type
+        for room_type in get_accommodation_types(destination)
+        if room_type not in ["Unknown", "No preference"]
+    ]
+
+
+# 6. User input form
 
 with st.form("travel_form"):
 
@@ -228,7 +250,7 @@ with st.form("travel_form"):
 
     st.divider()
 
-    st.subheader("👥 Travelers and rooms")
+    st.subheader("👥 Travelers and accommodation units")
 
     col5, col6 = st.columns(2)
 
@@ -245,28 +267,100 @@ with st.form("travel_form"):
     with col6:
 
         rooms = st.number_input(
-            "Number of rooms",
+            "Number of accommodation units",
             min_value=1,
             max_value=20,
             value=1,
             step=1
         )
 
+    st.caption(
+        "Accommodation units refer to separately rented "
+        "properties or rooms, not individual bedrooms."
+    )
+
     st.divider()
 
-    st.subheader("💳 Spending preferences")
 
-    spending_style = st.radio(
-        "Travel spending style",
-        ["Economical", "Standard", "Premium"],
+    # Accommodation preferences
+
+    st.subheader("🏠 Accommodation preferences")
+
+    accommodation_type = st.selectbox(
+        "Accommodation type",
+        options=accommodation_types,
+        key=f"accommodation_type_{destination}"
+    )
+
+    accommodation_spending = st.radio(
+        "Accommodation spending preference",
+        ["Budget-friendly", "Balanced", "Higher-end"],
         index=1,
         horizontal=True
     )
 
     st.caption(
-        "Economical: affordable meals and public transport. "
-        "Standard: balanced dining and transportation. "
-        "Premium: more dining, taxis and entertainment."
+        "Choose your preferred price level among "
+        "properties matching your requirements."
+    )
+
+    with st.expander("Additional accommodation preferences"):
+
+        bedroom_col, bathroom_col = st.columns(2)
+
+        with bedroom_col:
+
+            minimum_bedrooms = st.number_input(
+                "Minimum bedrooms per unit",
+                min_value=0,
+                max_value=20,
+                value=0,
+                step=1
+            )
+
+        with bathroom_col:
+
+            minimum_bathrooms = st.number_input(
+                "Minimum bathrooms per unit",
+                min_value=0.0,
+                max_value=20.0,
+                value=0.0,
+                step=0.5
+            )
+
+        st.caption(
+            "Leave at zero if you have no preference."
+        )
+
+        amenities = st.multiselect(
+            "Preferred amenities",
+            options=list(AMENITY_FEATURES.keys()),
+            placeholder="Select any required amenities"
+        )
+
+    st.divider()
+
+
+    # Spending preferences
+
+    st.subheader("💳 Spending preferences")
+
+    dining_preference = st.radio(
+        "Where do you prefer to eat?",
+        options=list(DINING_PROFILES.keys()),
+        index=1
+    )
+
+    transport_preference = st.radio(
+        "How do you prefer to get around?",
+        options=list(TRANSPORT_PROFILES.keys()),
+        index=1
+    )
+
+    activity_preference = st.radio(
+        "What kind of activities do you prefer?",
+        options=list(ACTIVITY_PROFILES.keys()),
+        index=1
     )
 
     submitted = st.form_submit_button(
@@ -274,9 +368,8 @@ with st.form("travel_form"):
         use_container_width=True
     )
 
-# ==========================================
-# 6. VALIDATE USER INPUT
-# ==========================================
+
+# 7. Validate user input
 
 if submitted:
 
@@ -301,7 +394,8 @@ if submitted:
     elif rooms > travelers:
 
         st.error(
-            "Number of rooms cannot exceed travelers."
+            "Number of accommodation units "
+            "cannot exceed travelers."
         )
 
     else:
@@ -327,32 +421,36 @@ if submitted:
             "nights": nights,
             "trip_days": trip_days,
             "days_until_departure": days_until_departure,
-            "spending_style": spending_style
+            "accommodation_type": accommodation_type,
+            "accommodation_spending": accommodation_spending,
+            "minimum_bedrooms": minimum_bedrooms,
+            "minimum_bathrooms": minimum_bathrooms,
+            "amenities": amenities,
+            "dining_preference": dining_preference,
+            "transport_preference": transport_preference,
+            "activity_preference": activity_preference
         }
 
         st.session_state["user_input"] = user_input
 
         try:
 
-            # ==========================================
-            # 7. GENERATE ESTIMATES
-            # ==========================================
+            # 8. Generate estimates
 
             with st.spinner(
                 "Predicting your travel expenses..."
             ):
 
-                airfare = predict_airfare(user_input)
+                budget = predict_travel_budget(user_input)
 
-                daily = predict_daily_expenses(user_input)
+                airfare = budget["airfare"]
 
-            subtotal = (
-                airfare["total"] + daily["total"]
-            )
+                accommodation = budget["accommodation"]
 
-            # ==========================================
-            # 8. RESULTS OVERVIEW
-            # ==========================================
+                daily = budget["daily_expenses"]
+
+
+            # 9. Results overview
 
             st.divider()
 
@@ -386,20 +484,36 @@ if submitted:
             )
 
             col10.metric(
-                "Spending style",
-                spending_style
+                "Accommodation units",
+                rooms
             )
 
             st.divider()
 
             st.metric(
-                "Estimated budget subtotal",
-                f"€{subtotal:,.2f}"
+                "Estimated total budget",
+                f"€{budget['total']:,.2f}"
             )
 
             st.caption(
-                "Includes airfare and other expenses. "
-                "Accommodation is not included yet."
+                "Includes airfare, accommodation "
+                "and other expenses."
+            )
+
+            st.metric(
+                "Estimated cost / person",
+                f"€{budget['per_person']:,.2f}"
+            )
+
+            st.info(
+                f"Typical budget range: "
+                f"€{budget['lower_estimate']:,.2f} – "
+                f"€{budget['upper_estimate']:,.2f}"
+            )
+
+            st.caption(
+                "The range reflects variation in accommodation "
+                "prices while holding other expenses constant."
             )
 
             col11, col12, col13 = st.columns(3)
@@ -411,7 +525,7 @@ if submitted:
 
             col12.metric(
                 "Accommodation",
-                "Pending"
+                f"€{accommodation['total']:,.2f}"
             )
 
             col13.metric(
@@ -419,9 +533,8 @@ if submitted:
                 f"€{daily['total']:,.2f}"
             )
 
-            # ==========================================
-            # 9. AIRFARE BREAKDOWN
-            # ==========================================
+
+            # 10. Airfare breakdown
 
             st.divider()
 
@@ -449,9 +562,89 @@ if submitted:
                 "Recurrent Neural Network (RNN)."
             )
 
-            # ==========================================
-            # 10. OTHER EXPENSES BREAKDOWN
-            # ==========================================
+
+            # 11. Accommodation breakdown
+
+            st.divider()
+
+            st.subheader("🏠 Estimated accommodation")
+
+            nightly_col, total_nightly_col, stay_col = st.columns(3)
+
+            nightly_col.metric(
+                "Nightly price / unit",
+                f"€{accommodation['nightly_per_room']:,.2f}"
+            )
+
+            total_nightly_col.metric(
+                "Total nightly cost",
+                f"€{accommodation['nightly_total']:,.2f}"
+            )
+
+            stay_col.metric(
+                "Total accommodation cost",
+                f"€{accommodation['total']:,.2f}"
+            )
+
+            st.write(
+                f"**Typical nightly price range per unit:** "
+                f"€{accommodation['nightly_lower']:,.2f} – "
+                f"€{accommodation['nightly_upper']:,.2f}"
+            )
+
+            st.markdown("#### Accommodation price estimates")
+
+            accommodation_df = pd.DataFrame({
+                "Price level": [
+                    "Very affordable",
+                    "Typical",
+                    "More expensive"
+                ],
+
+                "Estimated stay cost (€)": [
+                    accommodation["affordable_estimate"],
+                    accommodation["typical_estimate"],
+                    accommodation["expensive_estimate"]
+                ]
+            })
+
+            st.dataframe(
+                accommodation_df,
+                hide_index=True,
+                use_container_width=True,
+                column_config={
+                    "Estimated stay cost (€)":
+                        st.column_config.NumberColumn(
+                            format="€%.2f"
+                        )
+                }
+            )
+
+            st.caption(
+                f"{accommodation['matching_listings']:,} "
+                f"historical properties matched your preferences. "
+                f"{accommodation['analyzed_listings']:,} "
+                f"were analyzed using our LightGBM model."
+            )
+
+            if accommodation["limited_matches"]:
+
+                st.warning(
+                    "Few historical properties match your "
+                    "preferences. Estimates may be less "
+                    "representative."
+                )
+
+            if accommodation["beyond_training_horizon"]:
+
+                st.warning(
+                    "Your booking horizon exceeds the longest "
+                    "booking lead time observed in our "
+                    "accommodation dataset."
+                )
+
+
+            # 12. Other expenses breakdown
 
             st.divider()
 
@@ -519,9 +712,8 @@ if submitted:
                 "prices and spending profiles."
             )
 
-            # ==========================================
-            # 11. EXPENSE VISUALIZATION
-            # ==========================================
+
+            # 13. Expense visualization
 
             st.divider()
 
@@ -530,6 +722,7 @@ if submitted:
             chart_data = pd.DataFrame({
                 "Category": [
                     "Airfare",
+                    "Accommodation",
                     "Food",
                     "Drinks",
                     "Public transport",
@@ -538,6 +731,7 @@ if submitted:
                 ],
                 "Cost (€)": [
                     airfare["total"],
+                    accommodation["total"],
                     daily["food"],
                     daily["drinks"],
                     daily["transport"],
@@ -546,21 +740,70 @@ if submitted:
                 ]
             })
 
-            st.bar_chart(
-                chart_data,
-                x="Category",
-                y="Cost (€)",
-                color="#147D80"
+            colors = [
+                "#103E46",
+                "#147D80",
+                "#52A7A3",
+                "#8CC9C5",
+                "#D6B36A",
+                "#E5CFA0",
+                "#8299AD"
+            ]
+
+            figure = go.Figure(
+                data=[
+                    go.Pie(
+                        labels=chart_data["Category"],
+                        values=chart_data["Cost (€)"],
+                        hole=0.68,
+                        marker=dict(colors=colors),
+                        textinfo="percent",
+                        sort=False,
+                        hovertemplate=(
+                            "%{label}<br>"
+                            "€%{value:,.2f}<br>"
+                            "%{percent}"
+                            "<extra></extra>"
+                        )
+                    )
+                ]
             )
 
-            st.info(
-                "Accommodation will be added to the "
-                "total budget once its model is connected."
+            figure.update_layout(
+                annotations=[
+                    dict(
+                        text=(
+                            f"<b>€{budget['total']:,.2f}</b>"
+                            "<br>Total budget"
+                        ),
+                        x=0.5,
+                        y=0.5,
+                        font=dict(size=23),
+                        showarrow=False
+                    )
+                ],
+                legend=dict(
+                    orientation="h",
+                    y=-0.1,
+                    x=0.5,
+                    xanchor="center"
+                ),
+                margin=dict(
+                    t=20,
+                    b=30,
+                    l=20,
+                    r=20
+                ),
+                height=450
             )
 
-            # ==========================================
-            # 12. ESTIMATION LIMITATIONS
-            # ==========================================
+            st.plotly_chart(
+                figure,
+                use_container_width=True
+            )
+
+
+            # 14. Estimation limitations
 
             with st.expander("How are expenses estimated?"):
 
@@ -571,20 +814,22 @@ if submitted:
                 )
 
                 st.write(
+                    "Accommodation is estimated using an "
+                    "optimized LightGBM model based on travel "
+                    "dates and property preferences."
+                )
+
+                st.write(
                     "Other expenses are calculated using "
                     "destination-specific item prices, "
                     "trip duration, number of travelers "
-                    "and predefined spending profiles."
+                    "and individual dining, transportation "
+                    "and activity preferences."
                 )
 
                 st.write(
                     "Some missing local prices are estimated "
                     "using country-level median prices."
-                )
-
-                st.write(
-                    f"Assumed currency conversion: "
-                    f"1 USD = {daily['exchange_rate']} EUR."
                 )
 
                 st.write(
@@ -606,9 +851,8 @@ if submitted:
                 f"Unable to generate prediction: {error}"
             )
 
-# ==========================================
-# 13. FOOTER
-# ==========================================
+
+# 15. Footer
 
 st.divider()
 

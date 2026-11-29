@@ -1,5 +1,7 @@
 import numpy as np
 import pandas as pd
+import joblib
+from data_preparation import RESULTS_DIR
 
 from sklearn.pipeline import Pipeline
 
@@ -99,3 +101,26 @@ def predict_accommodation(model, input_data):
         raise ValueError("Invalid accommodation predictions.")
 
     return predictions
+
+# 5. Save the trained model
+def save_final_model():
+
+    RESULTS_DIR.mkdir(parents=True, exist_ok=True)
+
+    model = train_final_model()
+
+    model_path = RESULTS_DIR / "final_lightgbm_model.joblib"
+
+    joblib.dump(model, model_path, compress=3)
+
+    file_size = model_path.stat().st_size / (1024 ** 2)
+
+    print("\nFinal model saved successfully.")
+    print(f"Model path: {model_path}")
+    print(f"Model size: {file_size:.2f} MB")
+
+    return model_path
+
+
+if __name__ == "__main__":
+    save_final_model()

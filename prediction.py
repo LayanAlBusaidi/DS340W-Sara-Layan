@@ -5,8 +5,21 @@ import pandas as pd
 import torch
 from torch import nn
 import streamlit as st
+import sys
 
 ROOT = Path(__file__).resolve().parent
+
+# Import accommodation prediction functions
+ACCOMMODATION_PATH = ROOT / "accomodation_scripts" / "models"
+
+sys.path.insert(0, str(ACCOMMODATION_PATH))
+
+from accommodation_prediction import (
+    predict_accommodation_expenses,
+    get_accommodation_cities,
+    get_accommodation_types,
+    AMENITY_FEATURES
+)
 
 MODEL_PATH = (
     ROOT / "results" / "recurrent_flight_models"
@@ -332,47 +345,87 @@ USD_TO_EUR = 1
 
 
 # Daily spending profiles
-SPENDING_PROFILES = {
-
-    "Economical": {
+# Dining preferences
+DINING_PROFILES = {
+    "Affordable restaurants and fast food": {
         "inexpensive_meals": 2,
         "midrange_meals": 0,
-        "fast_food": 1,
-        "coffee": 0,
-        "soft_drinks": 1,
-        "water": 2,
-        "transport_tickets": 4,
-        "taxi_rides": 0,
-        "taxi_distance": 5,
-        "entertainment": 0.25
+        "fast_food": 1
     },
 
-    "Standard": {
+    "Mix of affordable and mid-range restaurants": {
         "inexpensive_meals": 2,
         "midrange_meals": 1,
-        "fast_food": 0,
-        "coffee": 1,
-        "soft_drinks": 1,
-        "water": 2,
-        "transport_tickets": 2,
-        "taxi_rides": 1,
-        "taxi_distance": 5,
-        "entertainment": 0.5
+        "fast_food": 0
     },
 
-    "Premium": {
+    "Mostly mid-range restaurants": {
         "inexpensive_meals": 1,
         "midrange_meals": 2,
-        "fast_food": 0,
-        "coffee": 2,
-        "soft_drinks": 2,
-        "water": 2,
-        "transport_tickets": 0,
-        "taxi_rides": 3,
-        "taxi_distance": 5,
-        "entertainment": 1
+        "fast_food": 0
     }
 }
+
+
+# Transportation preferences
+TRANSPORT_PROFILES = {
+    "Mostly walking": {
+        "transport_tickets": 0,
+        "taxi_rides": 0,
+        "taxi_distance": 0
+    },
+
+    "Mostly public transportation": {
+        "transport_tickets": 4,
+        "taxi_rides": 0,
+        "taxi_distance": 0
+    },
+
+    "Mix of public transportation and taxis": {
+        "transport_tickets": 2,
+        "taxi_rides": 1,
+        "taxi_distance": 5
+    },
+
+    "Mostly taxis": {
+        "transport_tickets": 0,
+        "taxi_rides": 3,
+        "taxi_distance": 5
+    }
+}
+
+
+# Activity preferences
+ACTIVITY_PROFILES = {
+    "Mostly free activities": 0,
+    "Occasional paid activities": 0.5,
+    "Frequent paid activities": 1
+}
+
+
+# Combine individual spending preferences
+def create_spending_profile(user_input):
+
+    dining = user_input.get(
+        "dining_preference",
+        "Mix of affordable and mid-range restaurants"
+    )
+
+    transport = user_input.get(
+        "transport_preference",
+        "Mix of public transportation and taxis"
+    )
+
+    activities = user_input.get(
+        "activity_preference",
+        "Occasional paid activities"
+    )
+
+    return {
+        **DINING_PROFILES[dining],
+        **TRANSPORT_PROFILES[transport],
+        "entertainment": ACTIVITY_PROFILES[activities]
+    }
 
 
 # City code mapping
@@ -444,9 +497,7 @@ def predict_daily_expenses(user_input):
 
     days = user_input["trip_days"]
 
-    style = user_input["spending_style"]
-
-    profile = SPENDING_PROFILES[style]
+    profile = create_spending_profile(user_input)
 
     matches = df[df["city"] == destination]
 
@@ -513,21 +564,9 @@ def predict_daily_expenses(user_input):
 
     # 2. Drinks per person per day
     drinks_daily = (
-
-        item(
-            "coffee_usd",
-            profile["coffee"]
-        )
-
-        + item(
-            "soft_drink_usd",
-            profile["soft_drinks"]
-        )
-
-        + item(
-            "water_usd",
-            profile["water"]
-        )
+        item("coffee_usd", 1)
+        + item("soft_drink_usd", 1)
+        + item("water_usd", 2)
     )
 
 
@@ -625,5 +664,69 @@ def predict_daily_expenses(user_input):
 
         "exchange_rate": USD_TO_EUR,
 
-        "spending_style": style
+        "dining_preference": user_input.get(
+        "dining_preference",
+        "Mix of affordable and mid-range restaurants"
+    ),
+
+    "transport_preference": user_input.get(
+        "transport_preference",
+        "Mix of public transportation and taxis"
+    ),
+
+    "activity_preference": user_input.get(
+        "activity_preference",
+        "Occasional paid activities"
+    )
+    }
+
+# Calculate the complete personalized travel budget
+def predict_travel_budget(user_input):
+
+    # 1. Predict individual travel expenses
+    airfare = predict_airfare(user_input)
+
+    accommodation = predict_accommodation_expenses(
+        user_input
+    )
+
+    daily = predict_daily_expenses(user_input)
+
+    # 2. Calculate the total travel budget
+    total = (
+        airfare["total"]
+        + accommodation["total"]
+        + daily["total"]
+    )
+
+    # 3. Calculate the budget range
+    lower_estimate = (
+        airfare["total"]
+        + accommodation["lower_estimate"]
+        + daily["total"]
+    )
+
+    upper_estimate = (
+        airfare["total"]
+        + accommodation["upper_estimate"]
+        + daily["total"]
+    )
+
+    # 4. Calculate the budget per traveler
+    per_person = total / user_input["travelers"]
+
+    # 5. Return the complete budget
+    return {
+        "airfare": airfare,
+        "accommodation": accommodation,
+        "daily_expenses": daily,
+
+        "total": round(total, 2),
+
+        "lower_estimate": round(lower_estimate, 2),
+        "upper_estimate": round(upper_estimate, 2),
+
+        "per_person": round(per_person, 2),
+
+        "currency": "EUR"
     }
