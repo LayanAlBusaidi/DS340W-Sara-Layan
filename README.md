@@ -12,8 +12,7 @@ The project also explores the feasibility of forecasting travel expenses beyond 
 
 ### Airfare
 
-**Sources:** https://github.com/Ayesh17/Flight_Price/blob/main/combined_data/combined_flight_data.csv
-
+**Sources:** https://zenodo.org/records/23850432
 The airfare dataset contains historical monthly flight prices across international routes. Preprocessing involved handling missing values, standardizing city names and dates, cleaning price records, and constructing historical price sequences for time-series prediction. The cleaned dataset contains 210,528 monthly airfare records, with prices expressed in EUR.
 
 ### Accommodation
@@ -48,11 +47,28 @@ Daily expenses are calculated using destination-specific prices, trip duration, 
 
 ### Evaluation Metrics
 
-Model performance was evaluated using Mean Absolute Error (MAE), Root Mean Squared Error (RMSE), and R².
+Model performance was evaluated using Mean Absolute Error (MAE),
+Root Mean Squared Error (RMSE), and R².
 
-The final flight model achieved the following results:
+#### Flight Price Prediction
 
-The final accommodation model achieved the following results on the independent test dataset:
+The final flight model, a Recurrent Neural Network (RNN),
+achieved the following results on the evaluation dataset:
+
+| Metric | Result |
+|---|---:|
+| MAE | €27.77 |
+| RMSE | €39.29 |
+| R² | 0.8474 |
+
+The RNN was selected for integration into the application
+and uses recursive monthly forecasting to estimate future
+airfare beyond the available departure months.
+
+#### Accommodation Price Prediction
+
+The final accommodation model achieved the following results
+on the independent test dataset:
 
 | Metric | Overall | Extended Horizon (183+ days) |
 |---|---:|---:|
@@ -91,9 +107,7 @@ Run all subsequent commands from the project root directory.
 python -m pip install pandas numpy scikit-learn torch lightgbm xgboost catboost joblib streamlit plotly matplotlib requests beautifulsoup4
 ```
 
-### 3. Prepare the Airfare Data
-
-### 4. Download and Prepare the Accommodation Data
+### 3. Download and Prepare the Accommodation Data
 
 Due to GitHub file size limitations, the raw and cleaned accommodation datasets are not included in the repository.
 
@@ -113,7 +127,7 @@ The final cleaned dataset should be located at:
 data/accommodation/clean/clean_accommodation.csv
 ```
 
-### 5. Verify the Saved Models
+### 4. Verify the Saved Models
 
 The trained models are provided in the repository:
 
@@ -125,7 +139,7 @@ accomodation_scripts/results/final_lightgbm_model.joblib
 
 Model retraining is not required to run the application.
 
-### 6. Launch the Application
+### 5. Launch the Application
 
 ```bash
 python -m streamlit run app.py
