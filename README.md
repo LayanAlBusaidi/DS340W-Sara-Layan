@@ -1,60 +1,145 @@
-# Future Travel Budget Predictor
+# Beyond the Booking Window: Machine Learning for Personalized Travel Budget Forecasting
 
-**DS 340W — Data Science Project**
+**DS 340W — The Pennsylvania State University**
 
 ## Project Overview
 
-This project aims to develop a machine learning system that estimates personalized travel budgets based on destination, travel dates, trip duration, and user preferences.
+This project develops a machine learning-based system that estimates personalized future travel budgets by combining airfare, accommodation, and daily travel expenses. Predictions are based on the user's destination, travel dates, trip duration, number of travelers, and individual preferences.
 
-Building on previous research in flight price prediction, hotel price forecasting, and AI-powered travel recommendations, our goal is to estimate multiple travel expenses and combine them into a total trip budget.
+The project also explores the feasibility of forecasting travel expenses beyond conventional booking windows, including trips planned more than six months in advance.
 
-## Planned Features
+## Data Sources and Preprocessing
 
-- Flight price prediction using machine learning
-- Hotel and accommodation cost estimation
-- Estimation of additional travel expenses, including meals, transportation, and activities
-- Personalized total travel budget calculation
-- Comparison of travel costs across different destinations, dates, and trip durations
-- Exploration of long-term forecasting accuracy
-- Potential LLM integration to interpret user preferences and support personalized recommendations
+### Airfare
 
-## Datasets
+**Sources:** https://github.com/Ayesh17/Flight_Price/blob/main/combined_data/combined_flight_data.csv
 
-### Flight Price Dataset
+The airfare dataset contains historical monthly flight prices across international routes. Preprocessing involved handling missing values, standardizing city names and dates, cleaning price records, and constructing historical price sequences for time-series prediction. The cleaned dataset contains 210,528 monthly airfare records, with prices expressed in EUR.
 
-Source: https://github.com/Ayesh17/Flight_Price/blob/main/combined_data/combined_flight_data.csv
+### Accommodation
 
-We plan to use the flight pricing dataset associated with our first parent paper to develop and evaluate airfare prediction models.
+**Source:** https://insideairbnb.com/get-the-data/
 
-### Hotel Price Dataset
+Detailed Airbnb listing data was collected using an automated Python download script. Preprocessing included extracting pricing information, converting currencies to EUR, handling missing values, removing invalid records and outliers, and engineering features related to booking lead time, location, property characteristics, amenities, reviews, and availability. The final dataset contains 1,238,601 observations across 111 cities.
 
-We have not yet selected a suitable hotel pricing dataset. We plan to identify historical hotel pricing data to support the accommodation forecasting component.
+Historical exchange rates were obtained from https://frankfurter.dev/.
 
-### Additional Travel Expenses
+### Daily Expenses
 
-We also plan to incorporate estimates for meals, local transportation, activities, and other expenses. Data sources and estimation methods for these components are still being explored.
+**Source:** https://www.kaggle.com/datasets/mvieira101/global-cost-of-living
 
-Our initial development will focus on flight price prediction before expanding toward a comprehensive travel budget estimator.
+The dataset provides city-level prices for meals, beverages, transportation, and entertainment. Preprocessing included standardizing city and country names, removing duplicates, handling invalid values, and estimating missing prices using country-level medians. The cleaned dataset contains 4,839 city-country records across 214 countries.
 
-## Planned Models and Evaluation
+## Modeling and Evaluation
 
-We plan to compare the following machine learning models:
+### Airfare Prediction
 
-- Linear Regression
-- Random Forest
-- XGBoost
+Traditional machine learning and deep learning models were evaluated for future airfare prediction. A Recurrent Neural Network (RNN) was selected for the final application, using historical monthly airfare sequences to predict future flight prices.
 
-Model performance will be evaluated using:
+### Accommodation Prediction
 
-- MAE (Mean Absolute Error)
-- RMSE (Root Mean Squared Error)
-- R² (R-squared)
+Linear Regression, Ridge, Lasso, Decision Tree, Random Forest, XGBoost, CatBoost, and LightGBM were evaluated across different feature sets and booking horizons.
 
-We also plan to investigate the feasibility of integrating an LLM to support personalization and travel recommendations.
+A total of 63 model configurations were evaluated, including logarithmic price transformations and hyperparameter optimization. The optimized LightGBM model was selected for the final application.
 
-## Project Status
+### Daily Expense Estimation
 
-The project is currently in its initial development stage. Our next steps include preparing the flight pricing dataset, implementing baseline prediction models, identifying additional data sources, and developing the total budget estimation system.
+Daily expenses are calculated using destination-specific prices, trip duration, number of travelers, and personalized dining, transportation, and activity preferences.
+
+### Evaluation Metrics
+
+Model performance was evaluated using Mean Absolute Error (MAE), Root Mean Squared Error (RMSE), and R².
+
+The final flight model achieved the following results:
+
+The final accommodation model achieved the following results on the independent test dataset:
+
+| Metric | Overall | Extended Horizon (183+ days) |
+|---|---:|---:|
+| MAE | €71.60 | €96.18 |
+| RMSE | €166.72 | €218.37 |
+| R² | 0.6521 | 0.5356 |
+
+## Streamlit Application
+
+The application integrates all three expense components into an interactive travel budget estimator.
+
+Users can customize their:
+
+- Departure and destination cities
+- Travel dates and number of travelers
+- Accommodation type, number of units, and spending preferences
+- Bedroom, bathroom, and amenity requirements
+- Dining, transportation, and activity preferences
+
+The application provides a total estimated travel budget, per-person costs, accommodation price ranges, detailed expense breakdowns, and an interactive donut chart.
+
+## Installation and Setup
+
+### 1. Clone the Repository
+
+```bash
+git clone https://github.com/LayanAlBusaidi/DS340W-Sara-Layan.git
+cd DS340W-Sara-Layan
+```
+
+Run all subsequent commands from the project root directory.
+
+### 2. Install Required Libraries
+
+```bash
+python -m pip install pandas numpy scikit-learn torch lightgbm xgboost catboost joblib streamlit plotly matplotlib requests beautifulsoup4
+```
+
+### 3. Prepare the Airfare Data
+
+### 4. Download and Prepare the Accommodation Data
+
+Due to GitHub file size limitations, the raw and cleaned accommodation datasets are not included in the repository.
+
+Run the following scripts in order:
+
+```bash
+python accomodation_scripts/download_airbnb.py
+python accomodation_scripts/accommodation_preprocessing.py
+python accomodation_scripts/accommodation_cleaning.py
+```
+
+These scripts automatically download, preprocess, and clean the accommodation data.
+
+The final cleaned dataset should be located at:
+
+```text
+data/accommodation/clean/clean_accommodation.csv
+```
+
+### 5. Verify the Saved Models
+
+The trained models are provided in the repository:
+
+```text
+results/recurrent_flight_models/rnn_model.pt
+
+accomodation_scripts/results/final_lightgbm_model.joblib
+```
+
+Model retraining is not required to run the application.
+
+### 6. Launch the Application
+
+```bash
+python -m streamlit run app.py
+```
+
+The application will open in your web browser.
+
+## Limitations
+
+- Predicted expenses are estimates rather than guaranteed booking prices.
+- Prediction uncertainty may increase for longer booking horizons.
+- Accommodation estimates are based on Airbnb listing data.
+- Daily expense estimates do not account for future inflation, and entertainment costs use cinema prices as a proxy.
+- Large datasets may increase application loading time.
 
 ## Team Members
 
